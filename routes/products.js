@@ -8,7 +8,12 @@ const {
 } = require('../controllers/productController');
 
 const uploadsDir = path.join(__dirname, '..', 'uploads');
-if (!fs.existsSync(uploadsDir)) fs.mkdirSync(uploadsDir);
+try {
+  if (!fs.existsSync(uploadsDir)) fs.mkdirSync(uploadsDir);
+} catch (err) {
+  // Vercel has read-only file system, ignore mkdir errors
+  console.log('Note: uploads directory creation skipped (expected on serverless platforms)');
+}
 
 const storage = multer.diskStorage({
   destination: function (req, file, cb) {
