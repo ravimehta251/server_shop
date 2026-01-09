@@ -27,7 +27,7 @@ app.use(cors({
     if (!origin) return callback(null, true);
     const isAllowed = allowedOrigins.includes(origin) ||
       (process.env.NODE_ENV !== 'production' && (
-        origin.startsWith('http://localhost:') ||
+        origin.startsWith('https://client-alpha-dusky-56.vercel.app/') ||
         origin.startsWith('https://localhost:') ||
         origin.startsWith('http://127.0.0.1:') ||
         origin.startsWith('https://127.0.0.1:') ||
