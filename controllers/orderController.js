@@ -65,73 +65,77 @@ const confirmPayment = async (req, res, next) => {
       }
     }
 
-    // --- Email Logic ---
-    const itemsHtml = items.map(item => `
-      <tr>
-        <td style="padding: 8px; border-bottom: 1px solid #ddd;">${item.title}</td>
-        <td style="padding: 8px; border-bottom: 1px solid #ddd;">${item.quantity}</td>
-        <td style="padding: 8px; border-bottom: 1px solid #ddd;">₹${item.price}</td>
-      </tr>
-    `).join('');
-
-    const emailContent = `
-      <div style="font-family: Arial, sans-serif; padding: 20px; color: #333;">
-        <h2 style="color: #E9668E;">Order Confirmation</h2>
-        <p>Order ID: <strong>${orderId}</strong></p>
-        
-        <h3>Items Ordered</h3>
-        <table style="width: 100%; border-collapse: collapse; margin-bottom: 20px;">
-          <thead>
-            <tr style="background-color: #f8f9fa;">
-              <th style="padding: 8px; text-align: left;">Product</th>
-              <th style="padding: 8px; text-align: left;">Qty</th>
-              <th style="padding: 8px; text-align: left;">Price</th>
-            </tr>
-          </thead>
-          <tbody>
-            ${itemsHtml}
-          </tbody>
-        </table>
-        
-        <div style="text-align: right; margin-bottom: 20px;">
-          <h3>Total Amount: ₹${req.body.amount}</h3>
-        </div>
-
-        ${address ? `
-        <div style="background-color: #f8f9fa; padding: 15px; border-radius: 5px;">
-          <h3 style="margin-top: 0;">Shipping Address</h3>
-          <p style="margin: 5px 0;"><strong>${address.name}</strong></p>
-          <p style="margin: 5px 0;">${address.houseNo}, ${address.street}</p>
-          <p style="margin: 5px 0;">${address.city}, ${address.state} - ${address.pinCode}</p>
-          <p style="margin: 5px 0;">Phone: ${address.phone}</p>
-        </div>
-        ` : ''}
-      </div>
-    `;
-
-    // 1. Send to Customer
-    try {
-      await sendOrderConfirmation(
-        req.user?.email,
-        `Order Placed Successfully: ${orderId}`,
-        emailContent
-      );
-    } catch (e) { console.warn('Customer email error', e.message); }
-
-    // 2. Send to Admin
-    try {
-      await sendOrderConfirmation(
-        process.env.ADMIN_EMAIL || process.env.FROM_EMAIL || 'ravi7481081raj25@gmail.com',
-        `New Order Received: ${orderId}`,
-        `<p style="color: red; font-weight: bold;">YOU HAVE A NEW ORDER!</p> ${emailContent}`
-      );
-    } catch (e) { console.warn('Admin email error', e.message); }
-
-    try {
-      await sendSMS(req.user?.phone || 'unknown', `Order confirmed: ${orderId}`);
-    } catch (e) { console.warn('SMS error', e.message); }
-
+    // Send success response early to prevent UI timeout
     res.json({ order });
+
+    // --- Background Tasks ---
+    // Use an IIFE to send notifications without blocking the response
+    (async () => {
+      try {
+        const itemsHtml = items.map(item => `
+          <tr>
+            <td style="padding: 8px; border-bottom: 1px solid #ddd;">${item.title}</td>
+            <td style="padding: 8px; border-bottom: 1px solid #ddd;">${item.quantity}</td>
+            <td style="padding: 8px; border-bottom: 1px solid #ddd;">₹${item.price}</td>
+          </tr>
+        `).join('');
+
+        const emailContent = `
+          <div style="font-family: Arial, sans-serif; padding: 20px; color: #333;">
+            <h2 style="color: #E9668E;">Order Confirmation</h2>
+            <p>Order ID: <strong>${orderId}</strong></p>
+            <h3>Items Ordered</h3>
+            <table style="width: 100%; border-collapse: collapse; margin-bottom: 20px;">
+              <thead>
+                <tr style="background-color: #f8f9fa;">
+                  <th style="padding: 8px; text-align: left;">Product</th>
+                  <th style="padding: 8px; text-align: left;">Qty</th>
+                  <th style="padding: 8px; text-align: left;">Price</th>
+                </tr>
+              </thead>
+              <tbody>${itemsHtml}</tbody>
+            </table>
+            <div style="text-align: right; margin-bottom: 20px;">
+              <h3>Total Amount: ₹${req.body.amount}</h3>
+            </div>
+            ${address ? `
+            <div style="background-color: #f8f9fa; padding: 15px; border-radius: 5px;">
+              <h3 style="margin-top: 0;">Shipping Address</h3>
+              <p style="margin: 5px 0;"><strong>${address.name}</strong></p>
+              <p style="margin: 5px 0;">${address.houseNo}, ${address.street}</p>
+              <p style="margin: 5px 0;">${address.city}, ${address.state} - ${address.pinCode}</p>
+              <p style="margin: 5px 0;">Phone: ${address.phone}</p>
+            </div>
+            ` : ''}
+          </div>
+        `;
+
+        // 1. Send to Customer
+        try {
+          await sendOrderConfirmation(
+            req.user?.email,
+            `Order Placed Successfully: ${orderId}`,
+            emailContent
+          );
+        } catch (e) { console.error('Customer email error:', e.message); }
+
+        // 2. Send to Admin
+        try {
+          await sendOrderConfirmation(
+            process.env.ADMIN_EMAIL || process.env.FROM_EMAIL || 'ravi7481081raj25@gmail.com',
+            `New Order Received: ${orderId}`,
+            `<p style="color: red; font-weight: bold;">YOU HAVE A NEW ORDER!</p> ${emailContent}`
+          );
+        } catch (e) { console.error('Admin email error:', e.message); }
+
+        try {
+          await sendSMS(req.user?.phone || 'unknown', `Order confirmed: ${orderId}`);
+        } catch (e) { console.error('SMS error:', e.message); }
+
+      } catch (bgError) {
+        console.error('Background Notification Error:', bgError);
+      }
+    })();
   } catch (err) { next(err); }
 };
 
