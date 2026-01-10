@@ -11,8 +11,14 @@ const productSchema = new mongoose.Schema({
     required: [true, 'Product description is required']
   },
   category: {
-    type: String,
-    required: [true, 'Category is required']
+    type: [String],
+    required: [true, 'At least one category is required'],
+    validate: {
+      validator: function (v) {
+        return v && v.length > 0;
+      },
+      message: 'At least one category is required'
+    }
   },
   buyingPrice: {
     type: Number,
