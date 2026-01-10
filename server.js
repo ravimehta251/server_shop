@@ -19,16 +19,17 @@ app.use(require('helmet')()); // Set security headers
 app.disable('x-powered-by'); // Hide server info
 const allowedOrigins = [
   process.env.CLIENT_URL,
-  process.env.ADMIN_URL
+  process.env.ADMIN_URL,
+  'https://client-alpha-dusky-56.vercel.app'
 ].filter(Boolean);
 
 app.use(cors({
   origin: function (origin, callback) {
     if (!origin) return callback(null, true);
     const isAllowed = allowedOrigins.includes(origin) ||
+      allowedOrigins.includes(origin + '/') ||
       (process.env.NODE_ENV !== 'production' && (
-        origin.startsWith('https://client-alpha-dusky-56.vercel.app/') ||
-        origin.startsWith('https://localhost:') ||
+        origin.startsWith('http://localhost:') ||
         origin.startsWith('http://127.0.0.1:') ||
         origin.startsWith('https://127.0.0.1:') ||
         origin.startsWith('http://192.168.') ||
