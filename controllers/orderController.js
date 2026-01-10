@@ -72,41 +72,77 @@ const confirmPayment = async (req, res, next) => {
     // Use an IIFE to send notifications without blocking the response
     (async () => {
       try {
-        const itemsHtml = items.map(item => `
-          <tr>
-            <td style="padding: 8px; border-bottom: 1px solid #ddd;">${item.title}</td>
-            <td style="padding: 8px; border-bottom: 1px solid #ddd;">${item.quantity}</td>
-            <td style="padding: 8px; border-bottom: 1px solid #ddd;">₹${item.price}</td>
-          </tr>
-        `).join('');
-
+        const subtotal = items.reduce((acc, item) => acc + (item.price * item.quantity), 0);
         const emailContent = `
-          <div style="font-family: Arial, sans-serif; padding: 20px; color: #333;">
-            <h2 style="color: #E9668E;">Order Confirmation</h2>
-            <p>Order ID: <strong>${orderId}</strong></p>
-            <h3>Items Ordered</h3>
+          <div style="font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif; padding: 20px; color: #333; max-width: 600px; margin: auto; border: 1px solid #eee; border-radius: 10px;">
+            <div style="text-align: center; margin-bottom: 20px;">
+              <h2 style="color: #E9668E; margin-bottom: 5px;">Order Confirmation</h2>
+              <p style="color: #666;">Thank you for shopping with us!</p>
+            </div>
+            
+            <div style="background-color: #f9f9f9; padding: 15px; border-radius: 8px; margin-bottom: 20px;">
+              <p style="margin: 5px 0;">Order ID: <strong>${orderId}</strong></p>
+              <p style="margin: 5px 0;">Date: <strong>${new Date().toLocaleDateString()}</strong></p>
+            </div>
+
+            <h3 style="border-bottom: 2px solid #E9668E; padding-bottom: 10px; color: #333;">Items Ordered</h3>
             <table style="width: 100%; border-collapse: collapse; margin-bottom: 20px;">
               <thead>
-                <tr style="background-color: #f8f9fa;">
-                  <th style="padding: 8px; text-align: left;">Product</th>
-                  <th style="padding: 8px; text-align: left;">Qty</th>
-                  <th style="padding: 8px; text-align: left;">Price</th>
+                <tr style="background-color: #f4f4f4;">
+                  <th style="padding: 12px 8px; text-align: left; border-bottom: 1px solid #ddd;">Product</th>
+                  <th style="padding: 12px 8px; text-align: center; border-bottom: 1px solid #ddd;">Qty</th>
+                  <th style="padding: 12px 8px; text-align: right; border-bottom: 1px solid #ddd;">Price</th>
                 </tr>
               </thead>
-              <tbody>${itemsHtml}</tbody>
+              <tbody>
+                ${items.map(item => `
+                  <tr>
+                    <td style="padding: 10px 8px; border-bottom: 1px solid #eee;">${item.title}</td>
+                    <td style="padding: 10px 8px; text-align: center; border-bottom: 1px solid #eee;">${item.quantity}</td>
+                    <td style="padding: 10px 8px; text-align: right; border-bottom: 1px solid #eee;">₹${item.price}</td>
+                  </tr>
+                `).join('')}
+              </tbody>
             </table>
-            <div style="text-align: right; margin-bottom: 20px;">
-              <h3>Total Amount: ₹${req.body.amount}</h3>
+
+            <div style="margin-left: auto; width: 250px;">
+              <div style="display: flex; justify-content: space-between; padding: 5px 0;">
+                <span>Subtotal:</span>
+                <span>₹${subtotal.toFixed(2)}</span>
+              </div>
+              ${req.body.discount > 0 ? `
+              <div style="display: flex; justify-content: space-between; padding: 5px 0; color: #27ae60;">
+                <span>Discount:</span>
+                <span>- ₹${Number(req.body.discount).toFixed(2)}</span>
+              </div>
+              ` : ''}
+              <div style="display: flex; justify-content: space-between; padding: 5px 0;">
+                <span>Tax:</span>
+                <span>₹${Number(req.body.tax || 0).toFixed(2)}</span>
+              </div>
+              <div style="display: flex; justify-content: space-between; padding: 5px 0;">
+                <span>Delivery:</span>
+                <span>₹${Number(req.body.deliveryCharge || 0).toFixed(2)}</span>
+              </div>
+              <div style="display: flex; justify-content: space-between; padding: 10px 0; border-top: 2px solid #E9668E; font-weight: bold; font-size: 1.2em; margin-top: 10px;">
+                <span>Total:</span>
+                <span>₹${Number(req.body.amount).toFixed(2)}</span>
+              </div>
             </div>
+
             ${address ? `
-            <div style="background-color: #f8f9fa; padding: 15px; border-radius: 5px;">
-              <h3 style="margin-top: 0;">Shipping Address</h3>
-              <p style="margin: 5px 0;"><strong>${address.name}</strong></p>
+            <div style="background-color: #f4f4f4; padding: 15px; border-radius: 8px; margin-top: 30px;">
+              <h3 style="margin-top: 0; color: #333; border-bottom: 1px solid #ddd; padding-bottom: 5px;">Shipping Address</h3>
+              <p style="margin: 5px 0; font-weight: bold;">${address.name}</p>
               <p style="margin: 5px 0;">${address.houseNo}, ${address.street}</p>
               <p style="margin: 5px 0;">${address.city}, ${address.state} - ${address.pinCode}</p>
               <p style="margin: 5px 0;">Phone: ${address.phone}</p>
             </div>
             ` : ''}
+
+            <div style="text-align: center; margin-top: 30px; font-size: 0.8em; color: #999;">
+              <p>This is an automated email. Please do not reply.</p>
+            </div>
           </div>
         `;
 
