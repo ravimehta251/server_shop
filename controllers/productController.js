@@ -75,7 +75,7 @@ const getCategorySamples = async (req, res, next) => {
 
 const createProduct = async (req, res, next) => {
   try {
-    const { title, description, category, price, stock, buyingPrice, mrp, images: bodyImages, isHero } = req.body;
+    const { title, description, category, price, stock, buyingPrice, mrp, images: bodyImages, isHero, specifications, setcon } = req.body;
 
     // Combine images from multi-part upload (if any) and body (ImgBB links)
     const fileImages = req.files?.map(f => `/uploads/${f.filename}`) || [];
@@ -92,7 +92,9 @@ const createProduct = async (req, res, next) => {
       buyingPrice,
       mrp,
       images,
-      isHero: isHero === true || isHero === 'true'
+      isHero: isHero === true || isHero === 'true',
+      specifications,
+      setcon
     });
     res.json(product);
   } catch (err) { next(err); }
@@ -103,7 +105,7 @@ const updateProduct = async (req, res, next) => {
     const product = await Product.findById(req.params.id);
     if (!product) return res.status(404).json({ message: 'Not found' });
 
-    const { title, description, category, price, stock, buyingPrice, mrp, images: bodyImages, isHero } = req.body;
+    const { title, description, category, price, stock, buyingPrice, mrp, images: bodyImages, isHero, specifications, setcon } = req.body;
 
     product.title = title ?? product.title;
     product.description = description ?? product.description;
@@ -116,6 +118,9 @@ const updateProduct = async (req, res, next) => {
     if (isHero !== undefined) {
       product.isHero = isHero === true || isHero === 'true';
     }
+
+    product.specifications = specifications ?? product.specifications;
+    product.setcon = setcon ?? product.setcon;
 
     // Handle images: if bodyImages is provided, use it. If files are uploaded, append or replace.
     if (bodyImages) {

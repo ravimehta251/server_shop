@@ -70,6 +70,14 @@ const productSchema = new mongoose.Schema({
   isHero: {
     type: Boolean,
     default: false
+  },
+  specifications: {
+    type: String,
+    trim: true
+  },
+  setcon: {
+    type: String,
+    trim: true
   }
 }, {
   timestamps: true,

@@ -59,7 +59,11 @@ app.use(cors({
   exposedHeaders: ['Set-Cookie']
 }));
 
-app.use(require('helmet')()); // Set security headers
+app.use(require('helmet')({
+  contentSecurityPolicy: false, // Disabling CSP fixes the "eval" and "connect-src" blocks
+  crossOriginResourcePolicy: false, // Allows images/resources to be shared across domains
+}));
+
 app.disable('x-powered-by'); // Hide server info
 app.use(cookieParser());
 
