@@ -15,6 +15,9 @@ const register = async (req, res, next) => {
     const { name, email, password, phone } = req.body;
     if (!name || !email || !password) return res.status(400).json({ message: 'Missing required fields' });
 
+    // Convert email to lowercase for consistency
+    const lowerEmail = email.toLowerCase().trim();
+
     // Validate password length (minimum 8 characters)
     if (password.length < 8) {
       return res.status(400).json({ message: 'Password must be at least 8 characters long' });
@@ -28,7 +31,7 @@ const register = async (req, res, next) => {
       });
     }
 
-    const existing = await User.findOne({ email });
+    const existing = await User.findOne({ email: lowerEmail });
     if (existing) return res.status(400).json({ message: 'Email already exists' });
 
     // Generate OTP
@@ -41,7 +44,7 @@ const register = async (req, res, next) => {
     // Create user with OTP
     const user = await User.create({
       name,
-      email,
+      email: lowerEmail,
       password: hashed,
       phone,
       otp,
@@ -51,7 +54,7 @@ const register = async (req, res, next) => {
 
     // Send OTP email
     await sendOrderConfirmation(
-      email,
+      lowerEmail,
       'Email Verification - OTP',
       `<h2>Welcome to IntimaWell!</h2>
        <p>Hi ${name},</p>
@@ -61,7 +64,7 @@ const register = async (req, res, next) => {
        <p>If you didn't request this, please ignore this email.</p>`
     );
 
-    res.json({ message: 'OTP sent to your email. Please verify to complete registration.', email });
+    res.json({ message: 'OTP sent to your email. Please verify to complete registration.', email: lowerEmail });
   } catch (err) { next(err); }
 };
 
@@ -70,7 +73,9 @@ const verifyOTP = async (req, res, next) => {
     const { email, otp } = req.body;
     if (!email || !otp) return res.status(400).json({ message: 'Email and OTP required' });
 
-    const user = await User.findOne({ email });
+    // Convert email to lowercase
+    const lowerEmail = email.toLowerCase().trim();
+    const user = await User.findOne({ email: lowerEmail });
     if (!user) return res.status(400).json({ message: 'User not found' });
 
     // Check if OTP expired
@@ -137,7 +142,9 @@ const login = async (req, res, next) => {
       });
     }
 
-    const user = await User.findOne({ email });
+    // Convert email to lowercase for consistency
+    const lowerEmail = email.toLowerCase().trim();
+    const user = await User.findOne({ email: lowerEmail });
     if (!user) return res.status(400).json({ message: 'Invalid credentials' });
     const match = await bcrypt.compare(password, user.password);
     if (!match) return res.status(400).json({ message: 'Invalid credentials' });
@@ -326,4 +333,118 @@ const toggleWishlist = async (req, res, next) => {
   }
 };
 
-module.exports = { register, verifyOTP, login, logout, updateProfile, addAddress, deleteAddress, getMyAddresses, getWishlist, toggleWishlist };
+const forgotPassword = async (req, res, next) => {
+  try {
+    const { email } = req.body;
+    if (!email) return res.status(400).json({ message: 'Email required' });
+
+    const lowerEmail = email.toLowerCase().trim();
+    const user = await User.findOne({ email: lowerEmail });
+    if (!user) return res.status(400).json({ message: 'Email not found in our system' });
+
+    // Generate OTP
+    const resetOtp = generateOTP();
+    const resetOtpExpiry = new Date(Date.now() + 10 * 60 * 1000); // 10 minutes validity
+
+    // Update user with reset OTP
+    user.resetOtp = resetOtp;
+    user.resetOtpExpiry = resetOtpExpiry;
+    await user.save();
+
+    // Send OTP email
+    await sendOrderConfirmation(
+      lowerEmail,
+      'Password Reset - OTP',
+      `<h2>Password Reset Request</h2>
+       <p>Hi ${user.name},</p>
+       <p>You requested to reset your password. Here's your OTP:</p>
+       <h1>${resetOtp}</h1>
+       <p><strong>This OTP will expire in 10 minutes.</strong></p>
+       <p>If you didn't request this, please ignore this email.</p>
+       <p>Best regards,<br/>IntimaWell Team</p>`
+    );
+
+    res.json({ message: 'OTP sent to your email. Check your inbox.' });
+  } catch (err) { next(err); }
+};
+
+const verifyForgotOTP = async (req, res, next) => {
+  try {
+    const { email, otp } = req.body;
+    if (!email || !otp) return res.status(400).json({ message: 'Email and OTP required' });
+
+    const lowerEmail = email.toLowerCase().trim();
+    const user = await User.findOne({ email: lowerEmail });
+    if (!user) return res.status(400).json({ message: 'User not found' });
+
+    // Check if OTP expired
+    if (new Date() > user.resetOtpExpiry) {
+      return res.status(400).json({ message: 'OTP expired. Please request a new one.' });
+    }
+
+    // Verify OTP
+    if (user.resetOtp !== otp) {
+      return res.status(400).json({ message: 'Wrong OTP. Please try again.' });
+    }
+
+    res.json({ message: 'OTP verified successfully. You can now reset your password.' });
+  } catch (err) { next(err); }
+};
+
+const resetPassword = async (req, res, next) => {
+  try {
+    const { email, otp, password } = req.body;
+    if (!email || !otp || !password) {
+      return res.status(400).json({ message: 'Email, OTP, and password required' });
+    }
+
+    // Validate password length (minimum 8 characters)
+    if (password.length < 8) {
+      return res.status(400).json({ message: 'Password must be at least 8 characters long' });
+    }
+
+    // Validate password strength (uppercase, lowercase, number, special character)
+    const passwordRegex = /^(?=.*[a-z])(?=.*[A-Z])(?=.*\d)(?=.*[@$!%*?&])[A-Za-z\d@$!%*?&]{8,}$/;
+    if (!passwordRegex.test(password)) {
+      return res.status(400).json({
+        message: 'Password must contain uppercase, lowercase, number, and special character'
+      });
+    }
+
+    const lowerEmail = email.toLowerCase().trim();
+    const user = await User.findOne({ email: lowerEmail });
+    if (!user) return res.status(400).json({ message: 'User not found' });
+
+    // Check if OTP expired
+    if (new Date() > user.resetOtpExpiry) {
+      return res.status(400).json({ message: 'OTP expired. Please request a new one.' });
+    }
+
+    // Verify OTP
+    if (user.resetOtp !== otp) {
+      return res.status(400).json({ message: 'Wrong OTP. Please try again.' });
+    }
+
+    // Hash and update password
+    const hashed = await bcrypt.hash(password, 10);
+    user.password = hashed;
+    user.resetOtp = null;
+    user.resetOtpExpiry = null;
+    await user.save();
+
+    // Send confirmation email
+    await sendOrderConfirmation(
+      lowerEmail,
+      'Password Reset Successfully',
+      `<h2>Password Reset Confirmation</h2>
+       <p>Hi ${user.name},</p>
+       <p>Your password has been successfully reset.</p>
+       <p>If you didn't make this change, please contact our support team immediately.</p>
+       <p>Best regards,<br/>IntimaWell Team</p>`
+    );
+
+    res.json({ message: 'Password reset successfully! You can now login with your new password.' });
+  } catch (err) { next(err); }
+};
+
+module.exports = { register, verifyOTP, login, logout, updateProfile, addAddress, deleteAddress, getMyAddresses, getWishlist, toggleWishlist, forgotPassword, verifyForgotOTP, resetPassword };

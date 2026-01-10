@@ -1,11 +1,14 @@
 const router = require('express').Router();
-const { register, verifyOTP, login, logout, updateProfile, addAddress, deleteAddress, getMyAddresses, getWishlist, toggleWishlist } = require('../controllers/authController');
+const { register, verifyOTP, login, logout, updateProfile, addAddress, deleteAddress, getMyAddresses, getWishlist, toggleWishlist, forgotPassword, verifyForgotOTP, resetPassword } = require('../controllers/authController');
 const { authMiddleware } = require('../middleware/authMiddleware');
 
 router.post('/register', register);
 router.post('/verify-otp', verifyOTP);
 router.post('/login', login);
 router.post('/logout', authMiddleware, logout);
+router.post('/forgot-password', forgotPassword);
+router.post('/verify-forgot-otp', verifyForgotOTP);
+router.post('/reset-password', resetPassword);
 router.put('/profile', authMiddleware, updateProfile);
 router.get('/my-addresses', authMiddleware, getMyAddresses);
 router.post('/address', authMiddleware, addAddress);
