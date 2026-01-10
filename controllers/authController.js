@@ -36,77 +36,89 @@ const register = async (req, res, next) => {
 
     // Generate OTP
     const otp = generateOTP();
-    const otpExpiry = new Date(Date.now() + 10 * 60 * 1000); // 10 minutes validity
 
     // Hash password
     const hashed = await bcrypt.hash(password, 10);
 
-    // Create user with OTP
-    const user = await User.create({
-      name,
-      email: lowerEmail,
-      password: hashed,
-      phone,
-      otp,
-      otpExpiry,
-      isVerified: false
-    });
+    // Sign a temporary token containing registration details (valid for 15 mins)
+    const pendingToken = jwt.sign(
+      { name, email: lowerEmail, password: hashed, phone, otp },
+      process.env.JWT_SECRET || 'devsecret',
+      { expiresIn: '15m' }
+    );
 
     // Send OTP email
     await sendOrderConfirmation(
       lowerEmail,
       'Email Verification - OTP',
-      `<h2>Welcome to IntimaWell!</h2>
-       <p>Hi ${name},</p>
-       <p>Your OTP for email verification is:</p>
-       <h1>${otp}</h1>
-       <p>This OTP will expire in 10 minutes.</p>
-       <p>If you didn't request this, please ignore this email.</p>`
+      `<div style="font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif; padding: 40px; color: #333; max-width: 500px; margin: auto; border: 1px solid #f0f0f0; border-radius: 16px; box-shadow: 0 10px 25px rgba(0,0,0,0.05);">
+        <div style="text-align: center; margin-bottom: 30px;">
+          <h2 style="color: #E9668E; font-size: 28px; margin-bottom: 10px;">Welcome to IntimaWell!</h2>
+          <p style="color: #666; font-size: 16px;">We're excited to have you on board.</p>
+        </div>
+        <div style="background-color: #fff9fa; padding: 30px; border-radius: 12px; text-align: center; border: 1px solid #ffe4ea;">
+          <p style="margin-bottom: 20px; font-weight: 500; color: #444;">Your verification OTP is:</p>
+          <h1 style="color: #E9668E; font-size: 42px; letter-spacing: 8px; margin: 0; font-family: monospace;">${otp}</h1>
+          <p style="margin-top: 20px; font-size: 13px; color: #999;">This code will expire in 10 minutes.</p>
+        </div>
+        <div style="margin-top: 30px; text-align: center; font-size: 14px; color: #777;">
+          <p>If you didn't create an account, you can safely ignore this email.</p>
+          <hr style="border: 0; border-top: 1px solid #eee; margin: 20px 0;">
+          <p style="font-size: 12px; color: #bbb;">© ${new Date().getFullYear()} IntimaWell. All rights reserved.</p>
+        </div>
+       </div>`
     );
 
-    res.json({ message: 'OTP sent to your email. Please verify to complete registration.', email: lowerEmail });
+    res.json({ message: 'OTP sent to your email. Please verify to complete registration.', email: lowerEmail, pendingToken });
   } catch (err) { next(err); }
 };
 
 const verifyOTP = async (req, res, next) => {
   try {
-    const { email, otp } = req.body;
-    if (!email || !otp) return res.status(400).json({ message: 'Email and OTP required' });
+    const { pendingToken, otp } = req.body;
+    if (!pendingToken || !otp) return res.status(400).json({ message: 'Missing token or OTP' });
 
-    // Convert email to lowercase
-    const lowerEmail = email.toLowerCase().trim();
-    const user = await User.findOne({ email: lowerEmail });
-    if (!user) return res.status(400).json({ message: 'User not found' });
-
-    // Check if OTP expired
-    if (new Date() > user.otpExpiry) {
-      return res.status(400).json({ message: 'OTP expired. Please register again.' });
+    // Verify and decode the pending registration details
+    let decoded;
+    try {
+      decoded = jwt.verify(pendingToken, process.env.JWT_SECRET || 'devsecret');
+    } catch (err) {
+      return res.status(400).json({ message: 'Registration session expired. Please register again.' });
     }
 
+    const { name, email, password, phone, otp: correctOtp } = decoded;
+
     // Verify OTP
-    if (user.otp !== otp) {
+    if (correctOtp !== otp) {
       return res.status(400).json({ message: 'Wrong OTP. Please try again.' });
     }
 
-    // Mark user as verified
-    user.isVerified = true;
-    user.otp = null;
-    user.otpExpiry = null;
-    await user.save();
+    // Check if user somehow got created in the meantime
+    const existing = await User.findOne({ email });
+    if (existing) return res.status(400).json({ message: 'Email already exists' });
 
-    // Generate JWT token
-    const token = jwt.sign({ id: user._id }, process.env.JWT_SECRET, { expiresIn: '7d' });
+    // NOW save the user to the database
+    const user = await User.create({
+      name,
+      email,
+      password, // already hashed in register step
+      phone,
+      isVerified: true
+    });
+
+    // Generate JWT login token
+    const token = jwt.sign({ id: user._id }, process.env.JWT_SECRET || 'devsecret', { expiresIn: '7d' });
 
     // Set cookie
     res.cookie('token', token, {
       httpOnly: true,
-      secure: true, // Required for sameSite: 'none'
-      sameSite: 'none', // Allow cross-site cookies
+      secure: true,
+      sameSite: 'none',
       maxAge: 7 * 24 * 60 * 60 * 1000 // 7 days
     });
 
     res.json({
-      message: 'Email verified successfully!',
+      message: 'Email verified and account created successfully!',
       user: {
         id: user._id,
         name: user.name,
@@ -370,13 +382,22 @@ const forgotPassword = async (req, res, next) => {
     await sendOrderConfirmation(
       lowerEmail,
       'Password Reset - OTP',
-      `<h2>Password Reset Request</h2>
-       <p>Hi ${user.name},</p>
-       <p>You requested to reset your password. Here's your OTP:</p>
-       <h1>${resetOtp}</h1>
-       <p><strong>This OTP will expire in 10 minutes.</strong></p>
-       <p>If you didn't request this, please ignore this email.</p>
-       <p>Best regards,<br/>IntimaWell Team</p>`
+      `<div style="font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif; padding: 40px; color: #333; max-width: 500px; margin: auto; border: 1px solid #f0f0f0; border-radius: 16px; box-shadow: 0 10px 25px rgba(0,0,0,0.05);">
+        <div style="text-align: center; margin-bottom: 30px;">
+          <h2 style="color: #E9668E; font-size: 28px; margin-bottom: 10px;">Reset Password</h2>
+          <p style="color: #666; font-size: 16px;">Need a new start? Let's get you back in.</p>
+        </div>
+        <p style="text-align: center; font-size: 16px; line-height: 1.6;">Hi ${user.name}, you requested to reset your password. Use the code below to proceed:</p>
+        <div style="background-color: #f7f9fc; padding: 30px; border-radius: 12px; text-align: center; border: 1px solid #edf2f7; margin: 25px 0;">
+          <h1 style="color: #2d3748; font-size: 42px; letter-spacing: 8px; margin: 0; font-family: monospace;">${resetOtp}</h1>
+          <p style="margin-top: 20px; font-size: 13px; color: #999;">This security code will expire in 10 minutes.</p>
+        </div>
+        <div style="margin-top: 30px; text-align: center; font-size: 14px; color: #777;">
+          <p>If you didn't request a password reset, your account is still secure—just ignore this email.</p>
+          <hr style="border: 0; border-top: 1px solid #eee; margin: 20px 0;">
+          <p style="font-size: 12px; color: #bbb;">IntimaWell Security Team</p>
+        </div>
+       </div>`
     );
 
     res.json({ message: 'OTP sent to your email. Check your inbox.' });
@@ -451,11 +472,20 @@ const resetPassword = async (req, res, next) => {
     await sendOrderConfirmation(
       lowerEmail,
       'Password Reset Successfully',
-      `<h2>Password Reset Confirmation</h2>
-       <p>Hi ${user.name},</p>
-       <p>Your password has been successfully reset.</p>
-       <p>If you didn't make this change, please contact our support team immediately.</p>
-       <p>Best regards,<br/>IntimaWell Team</p>`
+      `<div style="font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif; padding: 40px; color: #333; max-width: 500px; margin: auto; border: 1px solid #f0f0f0; border-radius: 16px; box-shadow: 0 10px 25px rgba(0,0,0,0.05); text-align: center;">
+        <div style="background-color: #d1fae5; width: 60px; height: 60px; border-radius: 50%; display: flex; align-items: center; justify-content: center; margin: 0 auto 20px;">
+          <span style="color: #059669; font-size: 30px;">✓</span>
+        </div>
+        <h2 style="color: #059669; font-size: 24px; margin-bottom: 10px;">Password Reset Successful</h2>
+        <p style="color: #666; font-size: 16px; line-height: 1.6; margin-bottom: 25px;">
+          Hi ${user.name}, your password has been successfully updated. You can now use your new password to sign in to your IntimaWell account.
+        </p>
+        <div style="margin-top: 30px; font-size: 14px; color: #777;">
+          <p><strong>Didn't make this change?</strong> Please contact our support team immediately to secure your account.</p>
+          <hr style="border: 0; border-top: 1px solid #eee; margin: 20px 0;">
+          <p style="font-size: 12px; color: #bbb;">IntimaWell Security Team</p>
+        </div>
+       </div>`
     );
 
     res.json({ message: 'Password reset successfully! You can now login with your new password.' });

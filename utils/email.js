@@ -1,30 +1,31 @@
-const nodemailer = require('nodemailer');
+const { Resend } = require('resend');
 
-const transporter = nodemailer.createTransport({
-  host: process.env.SMTP_HOST,
-  port: parseInt(process.env.SMTP_PORT || 587),
-  secure: process.env.SMTP_PORT == 465, // true for 465, false for other ports
-  auth: {
-    user: process.env.SMTP_USER,
-    pass: process.env.SMTP_PASS
-  },
-  tls: {
-    rejectUnauthorized: false // Helps with connection issues on some hosts
-  }
-});
+const resend = process.env.RESEND_API_KEY ? new Resend(process.env.RESEND_API_KEY) : null;
 
 const sendOrderConfirmation = async (to, subject, html) => {
-  if (!process.env.SMTP_USER) {
-    console.warn('SMTP not configured; skipping email.');
+  if (!resend) {
+    console.warn('Resend API key missing; skipping email.');
     return null;
   }
-  const info = await transporter.sendMail({
-    from: process.env.FROM_EMAIL,
-    to,
-    subject,
-    html
-  });
-  return info;
+
+  try {
+    const { data, error } = await resend.emails.send({
+      from: process.env.FROM_EMAIL || 'onboarding@resend.dev',
+      to: [to],
+      subject,
+      html,
+    });
+
+    if (error) {
+      console.error('Resend Error:', error);
+      return null;
+    }
+
+    return data;
+  } catch (err) {
+    console.error('Email sending failed:', err);
+    return null;
+  }
 };
 
 module.exports = { sendOrderConfirmation };

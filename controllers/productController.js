@@ -6,7 +6,7 @@ const listProducts = async (req, res, next) => {
     const { category, q, sort, page = 1, limit = 20 } = req.query;
     const filter = {};
     if (category) {
-      filter.category = new RegExp(`^${category}$`, 'i');
+      filter.category = { $in: [new RegExp(`^${category}$`, 'i')] };
     }
 
     if (q) {
@@ -59,7 +59,7 @@ const getHeroProduct = async (req, res, next) => {
 
 const getCategorySamples = async (req, res, next) => {
   try {
-    const categories = ['Her', 'His', 'Male', 'Female', 'Couple', 'Lotion'];
+    const categories = ['Best Seller', 'Her', 'His', 'Couple', 'Lotion'];
     const samples = {};
 
     for (const cat of categories) {
