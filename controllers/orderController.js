@@ -24,6 +24,9 @@ const confirmPayment = async (req, res, next) => {
 
     let items = [];
     if (req.user) {
+      if (req.user._id === 'dev-admin') {
+        return res.status(400).json({ message: 'Orders not available for dev-admin' });
+      }
       const cart = await Cart.findOne({ user: req.user._id }).populate('items.product');
       if (!cart || !cart.items.length) return res.status(400).json({ message: 'Cart empty' });
       items = cart.items.map(i => ({ product: i.product._id, title: i.product.title, quantity: i.quantity, price: i.price }));
@@ -134,6 +137,9 @@ const confirmPayment = async (req, res, next) => {
 
 const getOrdersForUser = async (req, res, next) => {
   try {
+    if (req.user._id === 'dev-admin') {
+      return res.json([]);
+    }
     const orders = await Order.find({ user: req.user._id }).sort({ createdAt: -1 });
     res.json(orders);
   } catch (err) { next(err); }

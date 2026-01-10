@@ -103,6 +103,12 @@ app.use('/api/cart', require('./routes/cart'));
 app.use('/api/orders', require('./routes/orders'));
 app.use('/api/admin', require('./routes/admin'));
 
+
+app.get("/health", (req, res) => {
+  res.status(200).send("OK");
+});
+
+
 app.use(errorHandler);
 
 const PORT = process.env.PORT || 5000;

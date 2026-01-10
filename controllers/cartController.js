@@ -3,6 +3,9 @@ const Product = require('../models/Product');
 
 const getCart = async (req, res, next) => {
   try {
+    if (req.user._id === 'dev-admin') {
+      return res.json({ items: [] });
+    }
     const cart = await Cart.findOne({ user: req.user._id }).populate('items.product');
     res.json(cart || { items: [] });
   } catch (err) { next(err); }
@@ -15,6 +18,9 @@ const addToCart = async (req, res, next) => {
     if (!product) return res.status(404).json({ message: 'Product not found' });
     if (product.stock < quantity) {
       return res.status(400).json({ message: 'Not enough stock available' });
+    }
+    if (req.user._id === 'dev-admin') {
+      return res.status(400).json({ message: 'Cart operations not available for dev-admin' });
     }
     let cart = await Cart.findOne({ user: req.user._id });
     if (!cart) cart = new Cart({ user: req.user._id, items: [] });
@@ -34,6 +40,9 @@ const updateCartItem = async (req, res, next) => {
   try {
     const { itemId } = req.params;
     const { quantity } = req.body;
+    if (req.user._id === 'dev-admin') {
+      return res.status(400).json({ message: 'Cart operations not available for dev-admin' });
+    }
     let cart = await Cart.findOne({ user: req.user._id });
     if (!cart) return res.status(404).json({ message: 'Cart not found' });
     const item = cart.items.id(itemId);
@@ -47,6 +56,9 @@ const updateCartItem = async (req, res, next) => {
 const removeCartItem = async (req, res, next) => {
   try {
     const { itemId } = req.params;
+    if (req.user._id === 'dev-admin') {
+      return res.status(400).json({ message: 'Cart operations not available for dev-admin' });
+    }
     let cart = await Cart.findOne({ user: req.user._id });
     if (!cart) return res.status(404).json({ message: 'Cart not found' });
     cart.items = cart.items.filter(item => item._id.toString() !== itemId);
