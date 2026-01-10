@@ -19,7 +19,8 @@ connectDB();
 const allowedOrigins = [
   process.env.CLIENT_URL,
   process.env.ADMIN_URL,
-  'https://client-alpha-dusky-56.vercel.app'
+  'https://client-alpha-dusky-56.vercel.app',
+  'https://admin-panel-eta-ten-20.vercel.app',
 ].filter(url => url && url !== 'undefined' && url !== 'null')
   .map(url => url.replace(/\/$/, '').trim());
 
