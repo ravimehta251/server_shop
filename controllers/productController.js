@@ -59,7 +59,7 @@ const getHeroProduct = async (req, res, next) => {
 
 const getCategorySamples = async (req, res, next) => {
   try {
-    const categories = ['Best Seller', 'Her', 'His', 'Couple', 'Lotion'];
+    const categories = ['Best Seller', 'Trending', 'New Arrival', 'Her', 'His', 'Couple', 'Lotion'];
     const samples = {};
 
     for (const cat of categories) {
