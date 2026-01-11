@@ -1,43 +1,81 @@
-const SibApiV3Sdk = require('sib-api-v3-sdk');
-
-// Brevo API configuration (Render safe - uses HTTPS instead of SMTP ports)
-const client = SibApiV3Sdk.ApiClient.instance;
-const apiKey = client.authentications['api-key'];
-apiKey.apiKey = process.env.BREVO_API_KEY;
-
-const transactionalEmailsApi = new SibApiV3Sdk.TransactionalEmailsApi();
+const https = require('https');
 
 /**
- * Generic function to send email via Brevo API SDK
- * @param {string} to - Recipient email
- * @param {string} subject - Email subject
- * @param {string} html - Email content in HTML
+ * FINAL BREVO EMAIL SERVICE (REST API VERSION)
+ * -------------------------------------------
+ * This version uses the Brevo HTTP API instead of SMTP.
+ * This is the ONLY reliable way to send emails on Render or Vercel
+ * because they block standard SMTP ports (587, 465).
+ * 
+ * REQUIRED ENV VARIABLES:
+ * 1. BREVO_API_KEY: Your V3 API Key (MUST start with xkeysib-)
+ * 2. SENDER_EMAIL: Your verified sender email in Brevo.
+ * 3. SENDER_NAME: The name users will see as the sender (e.g., IntimaWell).
  */
+
 const sendEmail = async (to, subject, html) => {
-  if (!process.env.BREVO_API_KEY) {
-    console.warn('Brevo API key missing (BREVO_API_KEY); skipping email.');
+  const apiKey = process.env.BREVO_API_KEY;
+  const senderEmail = process.env.SENDER_EMAIL || "ravi7481081raj25@gmail.com";
+  const senderName = process.env.SENDER_NAME || "IntimaWell";
+
+  // 1. Validation
+  if (!apiKey) {
+    console.error('❌ EMAIL ERROR: BREVO_API_KEY is missing in .env');
     return null;
   }
 
-  const sendSmtpEmail = new SibApiV3Sdk.SendSmtpEmail();
+  if (apiKey.startsWith('xsmtpsib')) {
+    console.error('❌ EMAIL ERROR: You are using an SMTP key (xsmtpsib). You MUST use a V3 API Key (xkeysib-) for the API method.');
+    return null;
+  }
 
-  sendSmtpEmail.sender = {
-    name: process.env.SENDER_NAME || "IntimaWell",
-    email: process.env.SENDER_EMAIL || "ravi7481081raj25@gmail.com"
+  // 2. Prepare Payload
+  const data = JSON.stringify({
+    sender: { name: senderName, email: senderEmail },
+    to: [{ email: to }],
+    subject: subject,
+    htmlContent: html
+  });
+
+  // 3. API Options
+  const options = {
+    hostname: 'api.brevo.com',
+    port: 443,
+    path: '/v3/smtp/email',
+    method: 'POST',
+    headers: {
+      'accept': 'application/json',
+      'api-key': apiKey,
+      'content-type': 'application/json; charset=utf-8',
+      'content-length': Buffer.byteLength(data)
+    }
   };
-  sendSmtpEmail.to = [{ email: to }];
-  sendSmtpEmail.subject = subject;
-  sendSmtpEmail.htmlContent = html;
 
-  try {
-    const data = await transactionalEmailsApi.sendTransacEmail(sendSmtpEmail);
-    // console.log('Email sent successfully via API:', data.messageId);
-    return data;
-  } catch (err) {
-    // Detailed error logging for easier debugging
-    console.error('Email sending failed via API:', err.response ? err.response.text : err.message);
-    return null;
-  }
+
+  // 4. Execution
+  return new Promise((resolve) => {
+    const req = https.request(options, (res) => {
+      let body = '';
+      res.on('data', (chunk) => body += chunk);
+      res.on('end', () => {
+        if (res.statusCode >= 200 && res.statusCode < 300) {
+          console.log(`✅ EMAIL SUCCESS: Sent to ${to} [Subject: ${subject}]`);
+          resolve(JSON.parse(body));
+        } else {
+          console.error(`❌ BREVO API ERROR (${res.statusCode}):`, body);
+          resolve(null);
+        }
+      });
+    });
+
+    req.on('error', (err) => {
+      console.error('❌ HTTPS NETWORK ERROR:', err.message);
+      resolve(null);
+    });
+
+    req.write(data);
+    req.end();
+  });
 };
 
 module.exports = { sendEmail };
