@@ -132,13 +132,18 @@ const confirmPayment = async (req, res, next) => {
 
             ${address ? `
             <div style="background-color: #f4f4f4; padding: 15px; border-radius: 8px; margin-top: 30px;">
-              <h3 style="margin-top: 0; color: #333; border-bottom: 1px solid #ddd; padding-bottom: 5px;">Shipping Address</h3>
+              <h3 style="margin-top: 0; color: #333; border-bottom: 1px solid #ddd; padding-bottom: 5px;">Shipping & Contact Details</h3>
               <p style="margin: 5px 0; font-weight: bold;">${address.name}</p>
               <p style="margin: 5px 0;">${address.houseNo}, ${address.street}</p>
               <p style="margin: 5px 0;">${address.city}, ${address.state} - ${address.pinCode}</p>
+              <p style="margin: 5px 0; border-top: 1px solid #ddd; padding-top: 5px; margin-top: 10px;">
+                <strong>Contact Information:</strong>
+              </p>
               <p style="margin: 5px 0;">Phone: ${address.phone}</p>
+              <p style="margin: 5px 0;">Email: ${req.user?.email || 'N/A'}</p>
             </div>
             ` : ''}
+
 
             <div style="text-align: center; margin-top: 30px; font-size: 0.8em; color: #999;">
               <p>This is an automated email. Please do not reply.</p>
@@ -155,14 +160,22 @@ const confirmPayment = async (req, res, next) => {
           );
         } catch (e) { console.error('Customer email error:', e.message); }
 
-        // 2. Send to Admin
+        // 2. Send to Admin (Notification of New Order)
         try {
+          const adminEmail = process.env.ADMIN_EMAIL || process.env.SENDER_EMAIL || 'ravi7481081raj25@gmail.com';
           await sendEmail(
-            process.env.ADMIN_EMAIL || process.env.FROM_EMAIL || 'ravi7481081raj25@gmail.com',
-            `New Order Received: ${orderId}`,
-            `<p style="color: red; font-weight: bold;">YOU HAVE A NEW ORDER!</p> ${emailContent}`
+            adminEmail,
+            `🔔 NEW ORDER RECEIVED: ${orderId}`,
+            `
+            <div style="background-color: #ffdce5; padding: 20px; border-radius: 10px; border: 2px solid #E9668E; margin-bottom: 20px;">
+              <h1 style="color: #d81b60; margin: 0;">New Order alert!</h1>
+              <p style="font-size: 16px; color: #333;">You have received a new order <strong>${orderId}</strong> from <strong>${address.name}</strong> (${req.user?.email}).</p>
+            </div>
+            ${emailContent}
+            `
           );
         } catch (e) { console.error('Admin email error:', e.message); }
+
 
         try {
           await sendSMS(req.user?.phone || 'unknown', `Order confirmed: ${orderId}`);
