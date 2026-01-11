@@ -3,7 +3,7 @@ const Product = require('../models/Product');
 const mongoose = require('mongoose');
 const bcrypt = require('bcrypt');
 const jwt = require('jsonwebtoken');
-const { sendOrderConfirmation } = require('../utils/email');
+const { sendEmail } = require('../utils/email');
 
 // Generate 6-digit OTP
 const generateOTP = () => {
@@ -48,7 +48,7 @@ const register = async (req, res, next) => {
     );
 
     // Send OTP email
-    await sendOrderConfirmation(
+    await sendEmail(
       lowerEmail,
       'Email Verification - OTP',
       `<div style="font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif; padding: 40px; color: #333; max-width: 500px; margin: auto; border: 1px solid #f0f0f0; border-radius: 16px; box-shadow: 0 10px 25px rgba(0,0,0,0.05);">
@@ -379,7 +379,7 @@ const forgotPassword = async (req, res, next) => {
     await user.save();
 
     // Send OTP email
-    await sendOrderConfirmation(
+    await sendEmail(
       lowerEmail,
       'Password Reset - OTP',
       `<div style="font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif; padding: 40px; color: #333; max-width: 500px; margin: auto; border: 1px solid #f0f0f0; border-radius: 16px; box-shadow: 0 10px 25px rgba(0,0,0,0.05);">
@@ -469,7 +469,7 @@ const resetPassword = async (req, res, next) => {
     await user.save();
 
     // Send confirmation email
-    await sendOrderConfirmation(
+    await sendEmail(
       lowerEmail,
       'Password Reset Successfully',
       `<div style="font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif; padding: 40px; color: #333; max-width: 500px; margin: auto; border: 1px solid #f0f0f0; border-radius: 16px; box-shadow: 0 10px 25px rgba(0,0,0,0.05); text-align: center;">

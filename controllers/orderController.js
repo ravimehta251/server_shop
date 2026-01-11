@@ -3,7 +3,7 @@ const Cart = require('../models/Cart');
 const Product = require('../models/Product');
 const { createOrder, verifySignature } = require('../utils/razorpay');
 const { v4: uuidv4 } = require('uuid');
-const { sendOrderConfirmation } = require('../utils/email');
+const { sendEmail } = require('../utils/email');
 const { sendSMS } = require('../utils/sms');
 
 const createPaymentOrder = async (req, res, next) => {
@@ -148,7 +148,7 @@ const confirmPayment = async (req, res, next) => {
 
         // 1. Send to Customer
         try {
-          await sendOrderConfirmation(
+          await sendEmail(
             req.user?.email,
             `Order Placed Successfully: ${orderId}`,
             emailContent
@@ -157,7 +157,7 @@ const confirmPayment = async (req, res, next) => {
 
         // 2. Send to Admin
         try {
-          await sendOrderConfirmation(
+          await sendEmail(
             process.env.ADMIN_EMAIL || process.env.FROM_EMAIL || 'ravi7481081raj25@gmail.com',
             `New Order Received: ${orderId}`,
             `<p style="color: red; font-weight: bold;">YOU HAVE A NEW ORDER!</p> ${emailContent}`
