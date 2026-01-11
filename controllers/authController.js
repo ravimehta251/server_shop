@@ -242,6 +242,9 @@ const addAddress = async (req, res, next) => {
     const user = await User.findById(userId);
     if (!user) return res.status(404).json({ message: 'User not found' });
 
+    // If this is the first address, make it default regardless of input
+    const shouldBeDefault = user.addresses.length === 0 || isDefault;
+
     const newAddress = {
       addressType,
       name,
@@ -254,11 +257,11 @@ const addAddress = async (req, res, next) => {
       district,
       state,
       pinCode,
-      isDefault: isDefault || false
+      isDefault: shouldBeDefault
     };
 
     // If this is default, unset other defaults
-    if (isDefault) {
+    if (shouldBeDefault) {
       user.addresses.forEach(addr => addr.isDefault = false);
     }
 
@@ -283,7 +286,17 @@ const deleteAddress = async (req, res, next) => {
     const user = await User.findById(userId);
     if (!user) return res.status(404).json({ message: 'User not found' });
 
-    user.addresses = user.addresses.filter(addr => addr._id.toString() !== addressId);
+    const addressIndex = user.addresses.findIndex(addr => addr._id.toString() === addressId);
+    if (addressIndex === -1) return res.status(404).json({ message: 'Address not found' });
+
+    const wasDefault = user.addresses[addressIndex].isDefault;
+    user.addresses.splice(addressIndex, 1);
+
+    // If we deleted the default address and there are other addresses, make the first one default
+    if (wasDefault && user.addresses.length > 0) {
+      user.addresses[0].isDefault = true;
+    }
+
     await user.save();
 
     res.json({
@@ -292,6 +305,38 @@ const deleteAddress = async (req, res, next) => {
     });
   } catch (err) { next(err); }
 };
+
+const setDefaultAddress = async (req, res, next) => {
+  try {
+    const userId = req.user._id;
+    if (userId === 'dev-admin') {
+      return res.status(400).json({ message: 'Address operations not available for dev-admin' });
+    }
+    const { addressId } = req.params;
+
+    const user = await User.findById(userId);
+    if (!user) return res.status(404).json({ message: 'User not found' });
+
+    let found = false;
+    user.addresses.forEach(addr => {
+      if (addr._id.toString() === addressId) {
+        addr.isDefault = true;
+        found = true;
+      } else {
+        addr.isDefault = false;
+      }
+    });
+
+    if (!found) return res.status(404).json({ message: 'Address not found' });
+
+    await user.save();
+    res.json({
+      message: 'Default address updated',
+      addresses: user.addresses
+    });
+  } catch (err) { next(err); }
+};
+
 
 const getMyAddresses = async (req, res, next) => {
   try {
@@ -492,4 +537,4 @@ const resetPassword = async (req, res, next) => {
   } catch (err) { next(err); }
 };
 
-module.exports = { register, verifyOTP, login, logout, updateProfile, addAddress, deleteAddress, getMyAddresses, getWishlist, toggleWishlist, forgotPassword, verifyForgotOTP, resetPassword };
+module.exports = { register, verifyOTP, login, logout, updateProfile, addAddress, deleteAddress, setDefaultAddress, getMyAddresses, getWishlist, toggleWishlist, forgotPassword, verifyForgotOTP, resetPassword };
