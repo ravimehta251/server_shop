@@ -3,12 +3,40 @@ const Product = require('../models/Product');
 const mongoose = require('mongoose');
 const bcrypt = require('bcrypt');
 const jwt = require('jsonwebtoken');
+const crypto = require('crypto');
+const Session = require('../models/Session');
 const { sendEmail } = require('../utils/email');
 
-// Generate 6-digit OTP
+
+
 const generateOTP = () => {
   return Math.floor(100000 + Math.random() * 900000).toString();
 };
+
+const createSession = async (userId, req, res) => {
+  const sessionId = crypto.randomBytes(32).toString('hex');
+  const expiresAt = new Date();
+  expiresAt.setDate(expiresAt.getDate() + 7); // 7 days
+
+  await Session.create({
+    userId,
+    sessionId,
+    expiresAt,
+    userAgent: req.headers['user-agent'],
+    ipAddress: req.ip
+  });
+
+  res.cookie('sessionId', sessionId, {
+    httpOnly: true,
+    secure: true,
+    sameSite: 'none',
+    maxAge: 7 * 24 * 60 * 60 * 1000 // 7 days
+  });
+
+
+  return sessionId;
+};
+
 
 const register = async (req, res, next) => {
   try {
@@ -106,16 +134,8 @@ const verifyOTP = async (req, res, next) => {
       isVerified: true
     });
 
-    // Generate JWT login token
-    const token = jwt.sign({ id: user._id }, process.env.JWT_SECRET || 'devsecret', { expiresIn: '7d' });
-
-    // Set cookie
-    res.cookie('token', token, {
-      httpOnly: true,
-      secure: true,
-      sameSite: 'none',
-      maxAge: 7 * 24 * 60 * 60 * 1000 // 7 days
-    });
+    // Create session
+    await createSession(user._id, req, res);
 
     res.json({
       message: 'Email verified and account created successfully!',
@@ -127,6 +147,7 @@ const verifyOTP = async (req, res, next) => {
         isVerified: user.isVerified
       }
     });
+
   } catch (err) { next(err); }
 };
 
@@ -166,28 +187,58 @@ const login = async (req, res, next) => {
       return res.status(401).json({ message: 'Please verify your email before logging in.' });
     }
 
-    const token = jwt.sign({ id: user._id }, process.env.JWT_SECRET, { expiresIn: '7d' });
-
-    res.cookie('token', token, {
-      httpOnly: true,
-      secure: true,
-      sameSite: 'none',
-      maxAge: 7 * 24 * 60 * 60 * 1000 // 7 days
-    });
+    await createSession(user._id, req, res);
 
     res.json({ user: { id: user._id, name: user.name, email: user.email, role: user.role } });
+
   } catch (err) { next(err); }
 };
 
 const logout = async (req, res) => {
-  res.cookie('token', '', {
-    httpOnly: true,
-    secure: true,
-    sameSite: 'none',
-    expires: new Date(0)
-  });
-  res.status(200).json({ message: 'Logged out successfully' });
+  try {
+    const { sessionId } = req.cookies;
+    if (sessionId) {
+      await Session.deleteOne({ sessionId });
+    }
+
+    res.cookie('sessionId', '', {
+      httpOnly: true,
+      secure: true,
+      sameSite: 'none',
+      expires: new Date(0)
+    });
+    res.status(200).json({ message: 'Logged out successfully' });
+  } catch (err) {
+    res.status(500).json({ message: 'Logout failed' });
+  }
 };
+
+const checkAuth = async (req, res) => {
+  try {
+    const { sessionId } = req.cookies;
+    if (!sessionId) return res.status(401).json({ message: 'Not authenticated' });
+
+    const session = await Session.findOne({ sessionId }).populate('userId');
+    if (!session || session.expiresAt < new Date()) {
+      if (session) await Session.deleteOne({ sessionId });
+      return res.status(401).json({ message: 'Session expired' });
+    }
+
+    const user = session.userId;
+    res.json({
+      user: {
+        id: user._id,
+        name: user.name,
+        email: user.email,
+        role: user.role,
+        isVerified: user.isVerified
+      }
+    });
+  } catch (err) {
+    res.status(500).json({ message: 'Auth check failed' });
+  }
+};
+
 
 const updateProfile = async (req, res, next) => {
   try {
@@ -537,4 +588,4 @@ const resetPassword = async (req, res, next) => {
   } catch (err) { next(err); }
 };
 
-module.exports = { register, verifyOTP, login, logout, updateProfile, addAddress, deleteAddress, setDefaultAddress, getMyAddresses, getWishlist, toggleWishlist, forgotPassword, verifyForgotOTP, resetPassword };
+module.exports = { register, verifyOTP, login, logout, checkAuth, updateProfile, addAddress, deleteAddress, setDefaultAddress, getMyAddresses, getWishlist, toggleWishlist, forgotPassword, verifyForgotOTP, resetPassword };

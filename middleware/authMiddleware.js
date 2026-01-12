@@ -1,26 +1,27 @@
-const jwt = require('jsonwebtoken');
+const Session = require('../models/Session');
 const User = require('../models/User');
 
 const authMiddleware = async (req, res, next) => {
-  const token = req.cookies.token || req.headers.authorization?.split(' ')[1];
-  if (!token) return res.status(401).json({ message: 'No token, authorization denied' });
+  const { sessionId } = req.cookies;
+  if (!sessionId) return res.status(401).json({ message: 'No session, authorization denied' });
 
   try {
-    const decoded = jwt.verify(token, process.env.JWT_SECRET || 'devsecret');
+    const session = await Session.findOne({ sessionId }).populate('userId');
 
-    if (decoded.id === 'dev-admin') {
-      const adminUser = process.env.ADMIN_USER || 'admin';
-      req.user = { _id: 'dev-admin', name: 'Admin', email: adminUser, role: 'admin' };
-    } else {
-      req.user = await User.findById(decoded.id).select('-password');
+    if (!session || session.expiresAt < new Date()) {
+      if (session) await Session.deleteOne({ sessionId });
+      return res.status(401).json({ message: 'Session expired or invalid' });
     }
 
-    if (!req.user) return res.status(401).json({ message: 'Invalid token' });
+    req.user = session.userId;
+
+    if (!req.user) return res.status(401).json({ message: 'User not found' });
     next();
   } catch (err) {
-    return res.status(401).json({ message: 'Token is not valid' });
+    return res.status(500).json({ message: 'Authentication error' });
   }
 };
+
 
 const adminMiddleware = (req, res, next) => {
   if (req.user?.role !== 'admin') return res.status(403).json({ message: 'Admin only' });
