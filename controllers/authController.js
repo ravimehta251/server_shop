@@ -18,12 +18,51 @@ const createSession = async (userId, req, res) => {
   const expiresAt = new Date();
   expiresAt.setDate(expiresAt.getDate() + 7); // 7 days
 
+  const deviceInfo = req.body.deviceInfo || {};
+  const userAgent = req.headers['user-agent'] || '';
+  const ip = req.headers['x-forwarded-for']?.split(',')[0] || req.ip;
+
+  // Basic UA parsing
+  const isMobile = /Mobile|Android|iPhone/i.test(userAgent);
+  const deviceType = isMobile ? 'Mobile' : 'Desktop';
+
+  let geo = { country: 'Local/Unknown', city: 'Unknown', isp: 'Unknown' };
+  try {
+    // Calling a free GeoIP API (ip-api.com)
+    // Note: In production, consider a paid service or local MaxMind DB
+    const response = await axios.get(`http://ip-api.com/json/${ip}`);
+    if (response.data && response.data.status === 'success') {
+      geo = {
+        country: response.data.country,
+        city: response.data.city,
+        isp: response.data.isp
+      };
+    }
+  } catch (err) {
+    console.error('GeoIP lookup failed:', err.message);
+  }
+
   await Session.create({
     userId,
     sessionId,
     expiresAt,
-    userAgent: req.headers['user-agent'],
-    ipAddress: req.ip
+    ipAddress: ip,
+    userAgent,
+    deviceType,
+
+    // Data from client
+    screenResolution: deviceInfo.screenResolution,
+    cpuCores: deviceInfo.cpuCores,
+    deviceMemory: deviceInfo.deviceMemory,
+    isTouchDevice: deviceInfo.isTouchDevice,
+    language: deviceInfo.language,
+    timezone: deviceInfo.timezone,
+    networkType: deviceInfo.networkType,
+
+    // Geolocation from IP
+    country: geo.country,
+    city: geo.city,
+    isp: geo.isp
   });
 
   res.cookie('sessionId', sessionId, {
@@ -33,9 +72,9 @@ const createSession = async (userId, req, res) => {
     maxAge: 7 * 24 * 60 * 60 * 1000 // 7 days
   });
 
-
   return sessionId;
 };
+
 
 
 const register = async (req, res, next) => {
